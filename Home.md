@@ -2,8 +2,8 @@
 Bindata is a utility designed to manipulate the .delay_dump files output by PYTHON in reverberation mode. 
 
 ## DISCLAIMER
-**Why is this in Fortran?**
-Because I thought it would just be a small little tool and wanted to keep in-practise with using Fortran. By the time it was apparent the files would be a lot larger and the work a lot more intensive than the setup was designed for, it was too late to switch. I've started a rewrite of it in Python (bindata.py in this repository) but want to integrate that with a switch from ASCII to SQL for the delay dump files.
+**Why is this in FORTRAN95?**
+Because I thought it would just be a small little tool and wanted to keep in-practise with using FORTRAN. By the time it was apparent the files would be a lot larger and the work a lot more intensive than the setup was designed for, it was too late to switch. I've started a rewrite of it in Python (bindata.py in this repository) but want to integrate that with a switch from ASCII to SQL for the delay dump files.
 
 # INPUTS
 Bindata takes `.delay_dump` files
@@ -60,8 +60,9 @@ It is possible to make a virial mass estimate for a system from the width and de
 In order to calibrate pseudo-disk PYTHON models to L_line = k*r^a relationships, it is possible to reweight all photons scattering from the disk at a given radius to ensure they obey this relationship. By default, if reweight mode is used this reweighting is done in 100 linearly-spaced radial bins.
   * *-rwp INT*: Reweight mode. Provides the power a in the k*r^a relationship.
   * *-rwb INT*: Number of bins to use when reweighting.
-  * *-bl*: ????? 
-  * *-bg*: ?????
+  * *-bl*: Bin bounds are spaced logarithmically
+  * *-bg*: Bin bounds are spaced geometrically (i.e. N^1, N^2, N^3). This seems to produce better results than logarithmic binning. A comparison of the bin styles is shown below.
+![Bin comparisons](https://github.com/smangham/bindata/blob/master/bounds.png?raw=true)
 
 ## Centroid delay mode arguments
 By default, bindata plots the transfer function of the photons, showing the response in each wavelength-delay bin. Centroid delay mode plots instead the centroid of the delay distribution in each wavelength bin, with the 2 sigma upper and lower bounds (i.e. the delays by which either 5% or 95% of the photons have arrived).
@@ -88,11 +89,13 @@ Produces a transfer function in velocity-delay space for photons in spectrum 3 f
 ```
 bindata -v 6000 7000 -rwp 1.5 -rwb 50 -r 1e14 1e16 -bl -s 1 1 -sc 0 0 -i file_in -r 1e14 1e16
 ```
-Produce a transfer function in wavelength-delay space for all photons in spectrum 0 that have resonantly scattered once in the range 6000-7000 A, These photons are eweighted as if emitted from a disk with radius 1e14-1e16cm emission proportional to r^(3/2), via 50 logarithmic bins. The transfer function delay range will cover 0 to (3.25*1e16*C)/(seconds per day)
+Produce a transfer function in wavelength-delay space for all photons in spectrum 0 that have resonantly scattered once in the range 6000-7000 A, These photons are reweighted as if emitted from a disk with radius 1e14-1e16cm with emission proportional to r^(3/2), via 50 logarithmic bins. The transfer function delay range will cover 0 to (3.25*1e16*C)/(seconds per day)
 
 ```
 bindata -v 4200 4800 -xo -d 20 200 -obs 0 3 -p 0 5 -i file_in
 ```
 Produce a centroid plot binned in 20 wavelength bins from 4200-4800 A, from 0-5 days, for observers 0,1,2 and 3. These will be output to files file_in.[0-3].eps.
 
-+ TO DO: CONVERT -v to work in velocity mode. 
+# TO DO
+* Convert -v to accept velocities in velocity mode?
+* Finish python rewrite
