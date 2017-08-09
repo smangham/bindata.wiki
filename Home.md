@@ -1,9 +1,5 @@
 # DESCRIPTION
-Bindata is a utility designed to manipulate the .delay_dump files output by PYTHON in reverberation mode. 
-
-## DISCLAIMER
-**Why is this in FORTRAN95?**
-Because I thought it would just be a small little tool and wanted to keep in-practise with using FORTRAN. By the time it was apparent the files would be a lot larger and the work a lot more intensive than the setup was designed for, it was too late to switch. I've started a rewrite of it in Python (bindata.py in this repository) but want to integrate that with a switch from ASCII to SQL for the delay dump files.
+Bindata is a utility designed to manipulate the .delay_dump files output by PYTHON in reverberation mode, convert them into sql databases, and process and output the results. 
 
 # INPUTS
 Bindata takes `.delay_dump` files
@@ -21,66 +17,71 @@ These files record every photon that contributes to each spectrum in the run, al
   11. Spectrum 
   12. Photon origin
   13. Last scattering line (-1 is continuum)
-Bindata processes these files into transfer function plots.
+Bindata processes these files into SQL databases, and from there they can be queried by it at a much faster speed. When I have time, I'll make it output straight to SQL. This is a bit nontrivial as the only SQL version that doesn't require a server set up and usernames (SQLite) doesn't handle parallel writes to the same DB. I think I'd solve this by just writing to separate DB per thread, which is simple, but that still needs doing. 
 
-# ARGUMENTS
-## File arguments
-By default, bindata will take the first argument-less parameter as the input file, and output using the same root and a variety of suffixes as required. This behaviour can be over-ridden.
-  * *-i [STRING]*: File to input. No suffix. 
-  * *-o [STRING]*: File root to output to. No suffix.
+# USAGE
+Bindata is based around the library ``tfpy.py``. 
 
-## Filter arguments
-By default, transfer functions will include all photons from observer index 0 that have scattered at least once. If no delay range is provided, the range is set to .9-3.25x the maximum wind radius (see optional arguments).  
-  * *-s INT INT*: Minimum and maximum total scatters.
-  * *-sc INT INT*: Minimum and maximum continuum scatters.
-  * *-v FLOAT FLOAT*: Minimum and maximum wavelengths to include (in A).
-  * *-p FLOAT FLOAT*: Minimum and maximum delays to plot (in days). 
-  * *-obs INT [INT] [...]*: List of observers to include. Each will produce its own set of outputs with a `.INT.` affix indicating the observer.
-  * *-l INT [INT] [...]*: List of lines to include. May be arbitrarily long. Uses line indexes as PYTHON. **WARNING:** These will differ based on the choice of input data.
-  * *-o INT [INT] [...]*: List of photon origins to include. May be arbitrarily long. Uses origin indexes as PYTHON.
-    * 2 = Disk
-    * 3 = Wind
-    * 4 = AGN
+1. Load a SQL database or ``.delay_dump`` file:
 
-## Optional arguments
-By default, the data is binned in a 100x100 grid in wavelength-delay space. If the minimum or maximum wind radius is required by another argument or default setting, it is taken from the `.pf` file corresponding to the file root.
-  * *-d INT INT*: Wavelength and delay bin numbers.
-  * *-m*: Messy mode, do not delete intermediate files.
-  * *-r FLOAT FLOAT*: Minimum and maximum radius of the wind. Used in
-    * Default delay mode (no -p provided)
-    * Reweighting mode 
+2. Declare a **TransferFunction** using the following arguments:
+  + `database`: The DB this will be run on.
+  + `filename`: The filename root for plots (e.g. `qso_100`).
+  + Declare the bining via either:
+    - `template`: Pass an existing TF you want to use the same settings as.
+      * `template_different_line=True`: If you want to use the same delay and velocity bins but change the wavelength bins & line
+      * `template_different_spectrum=True`: If you want to use the same bins but change the observer they're for
+    - `delay_bins` & `wave_bins`: Pass the number of bins you'd like.
 
-## Virial mass estimate mode arguments
-It is possible to make a virial mass estimate for a system from the width and delay of a given line. The width is calculated from the line FWHM. The estimate is made using an f-factor of 5 and the centroid of the delay for that line. Upper and lower errors are given using f-factors of 3 and 7, and the 2 sigma upper and lower delays for the line.
-  * *-lw FLOAT*: Calculate a virial mass estimate for a line of a given wavelength.
-    * Requires *-l* to specify the line
-  * *-rms*: RMS mode. Calculate the line width from the RMS error, not the FWHM.
+  + `continuum`: Specify the continuum luminosity. The TF will calculate the reprocessing efficiency for this continuum.
 
-## Reweighting mode arguments
-In order to calibrate pseudo-disk PYTHON models to L_line = k*r^a relationships, it is possible to reweight all photons scattering from the disk at a given radius to ensure they obey this relationship. By default, if reweight mode is used this reweighting is done in 100 linearly-spaced radial bins.
-  * *-rwp INT*: Reweight mode. Provides the power a in the k*r^a relationship.
-  * *-rwb INT*: Number of bins to use when reweighting.
-  * *-bl*: Bin bounds are spaced logarithmically
-  * *-bg*: Bin bounds are spaced geometrically (i.e. N^1, N^2, N^3). This seems to produce better results than logarithmic binning. A comparison of the bin styles is shown below.
-![Bin comparisons](https://github.com/smangham/bindata/blob/master/bounds.png?raw=true)
+3. Call filters on the **TransferFunction**. These filters stack, e.g. ``tf.spectrum(1).delay_range(0,300)``:
+  + `spectrum( number )`: The observer/spectrum to run on.
+  + `line( number, wavelength )`: Constrain the TF to photons that last scattered off of this line. Uses the internal PYTHON line number, and takes the wavelength in angstroms. **Required for velocity-based work**
+  + `lines( line_list )`: Constrain the TF to photons that last scattered off of one of the listed lines. Takes a Python list.
+  + `velocities( velocity )`: Constrain the TF to photons with Doppler shifts of ±velocity. **Requires a single line**
+  + `wavelengths( wave_min, wave_max )`: Constrain the TF to photons within the wavelength range.
+  + `wavelength_bins( wave_range )`: Constrain the TF to this specific set of wavelength bins. Overrides `wave_bins`.
+  + `delays( delay_min, delay_max, unit='d' )`: Constrain the TF to photons within the specific delay range. Takes value in days by default, seconds if `unit='s'`.
+  + `delay_dynamic_range( delay_dynamic_range )`: Constrain the TF to this many orders of magnitude of luminosity. DDR=1 will return the delay range accounting for 90% of the luminosity, DDR=2 gives 99%, DDR=3 gives 99.9%.
+ + `cont_scatters/res_scatters( scat_min, scat_max=None )`: Constrain the TF to this range of continuum or resonant scatters. If no maximum is provided, then constrain to **exactly** that many scatters.
+ + `filter( *args )`: Apply a standard SQLalchemy filter to the data. 
 
-## Centroid delay mode arguments
-By default, bindata plots the transfer function of the photons, showing the response in each wavelength-delay bin. Centroid delay mode plots instead the centroid of the delay distribution in each wavelength bin, with the 2 sigma upper and lower bounds (i.e. the delays by which either 5% or 95% of the photons have arrived).
-  * *-x*: Overlay a centroid plot on a standard transfer function plot.
-  * *-xo*: Plot only the centroid delays.
+4. After filters have been applied, run the **TransferFunction** with `tf.run()`. Optional arguments and their default values are:
+  * `scaling_factor=1.0`: The number of spectral cycles run for the input. This should be done by Python really.
+  * `limit=None`: The number of photons to limit the database pull to. Use a low value when testing if the code works.
+  * `verbose=False`: Set to ``True`` to get detailed output on what filters are being applied.
 
-## Visualisation arguments
-By default, the transfer function is shown in wavelength-delay space with a logarithmic color scale for response, spanning 4 orders of magnitude. It is normalised to the highest response.
-  * *-c FLOAT FLOAT*: Minimum and maximum response color scale values.
-  * *-vel*: Velocity mode, plot in velocity-delay space. 
-    * Requires *-l* to specify the line
-    * Requires *-lw* to specify the line wavelength
-  * *-nt*: No ticks mode, remove tics from the plot.
-  * *-nl*: No log mode, use a linear colour key for the TF intensity.
-  * *-nk*: No key mode, do not display the colour key. 
+5. You now have an **emissivity function** for your specified filters. If you would like to build a **response function**, you need to create and run one (or two) more **TransferFunction** objects, using the first as a ``template`` argument, e.g. `tf_min = TransferFunction(db090, 'tf090', template=tf_mid).run()`
+6. Now, add a **response function** to the middle TF using `response_map_by_tf( low_state, high_state )`.
+
+7. You can now query your **emissivity/response functions** using the following commands (e.g. `tf.FWHM()`):
+  * `FWHM( response=False, velocity=True )`: Returns the FWHM of a line in either the emissivity or response function, in either km/s or Angstroms.
+  * `delay( response=False, threshold=0, bounds=None )`: Returns the centroid delay.
+    - `threshold`: Ignore all delays less than threshold * peak response (typically 0.8 for response)
+    - `bounds=Value`: Return a tuple containing the delay, and the upper and lower bounds on the centroid of that value (i.e. if 0.25, returns *(50% quartile, 25% quartile, 75% quartile)*). 
+  * `transfer_function_1d( response=False, days=True )`: Returns the 1d emissivity or response function in seconds or days
+  * `count/emissivity/response( delay=None, wave=None, delay_index=None )`: Returns the count of photons or value of the emissivity or response function for: 
+    - `delay=Value/delay_bin=Value, wave=Value`: One bin in the TF at the given delay & wavelength. Can specify by delay value in seconds, or by bin.
+    - `delay=Value/delay_bin=Value, wave=None`: All wavelength bins in the TF for the given delay, as specified by delay in seconds or by bin. Useful for adding to a spectrum.
+
+8. Now you can produce the actual **emissivity/response function** plots using `tf.plot()`, to output to `filename.eps` (for filename specified in the creation of the TF). Optional arguments are:
+  * `log=False`: Whether or not to plot on a logarithmic scale
+    - `dynamic_range=None`: How many orders of magnitude to plot on this scale
+  * `normalised=False`: Whether or not to normalise the TF to 1.0
+  * `rescaled=False`: Whether or not to rescale the TF to 0-1
+  * `velocity=False`: Whether to plot wavelength or velocity on the X-axis. **Requires line**
+  * `name=None`: Suffix to add to the TF filename e.g. `name="log"` gives "tf100_log.eps"
+  * `days=True`: Whether to plot delay as seconds or days
+  * `response_map=False`: Whether to plot emissivity or response
+    - `RMS=False`: Whether to add RMS spectrum to the response spectrum panel
+  * `keplerian=None`: Dict with settings for adding a keplerian disk outline to the figure. Keys are:
+    - `angle:Value`: Angle of the spectrum the TF was produced for, in degrees
+    - `mass:Value`: Mass of the AGN in M_sol
+    - `radius:[Min, Max]`: Radii for the disk
 
 # EXAMPLES OF USE
-
+TO CHANGE TO PYTHON
 ```
 bindata -l 381 -lw 1550 -vel -v 1400 1600 -p 0 30 file_in -obs 3 -o file_out
 ```
