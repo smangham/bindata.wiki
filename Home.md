@@ -1,5 +1,5 @@
 # DESCRIPTION
-Bindata is the project name for a library **tfpy%% designed to manipulate the .delay_dump files output by PYTHON in reverberation mode, convert them into sql databases, and process them to produce transfer functions then output the results. 
+Bindata is the project name for a library **tfpy** designed to manipulate the .delay_dump files output by PYTHON in reverberation mode, convert them into sql databases, and process them to produce transfer functions then output the results. 
 
 # INPUTS
 **tfypy** takes `.delay_dump` files
