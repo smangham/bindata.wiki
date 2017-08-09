@@ -23,7 +23,7 @@ Bindata processes these files into SQL databases, and from there they can be que
 # USAGE
 Bindata is based around the library ``tfpy.py``. 
 
-1. Load a SQL database or ``.delay_dump`` file:
+1. Load a SQL database or ``.delay_dump`` file using `open_database( s_file )`, providing the root (no suffix of `.db` or `.delay_dump`). The function returns the database connection.
 
 2. Declare a **TransferFunction** using the following arguments:
   + `database`: The DB this will be run on.
@@ -45,8 +45,8 @@ Bindata is based around the library ``tfpy.py``.
   + `wavelength_bins( wave_range )`: Constrain the TF to this specific set of wavelength bins. Overrides `wave_bins`.
   + `delays( delay_min, delay_max, unit='d' )`: Constrain the TF to photons within the specific delay range. Takes value in days by default, seconds if `unit='s'`.
   + `delay_dynamic_range( delay_dynamic_range )`: Constrain the TF to this many orders of magnitude of luminosity. DDR=1 will return the delay range accounting for 90% of the luminosity, DDR=2 gives 99%, DDR=3 gives 99.9%.
- + `cont_scatters/res_scatters( scat_min, scat_max=None )`: Constrain the TF to this range of continuum or resonant scatters. If no maximum is provided, then constrain to **exactly** that many scatters.
- + `filter( *args )`: Apply a standard SQLalchemy filter to the data. 
+  + `cont_scatters/res_scatters( scat_min, scat_max=None )`: Constrain the TF to this range of continuum or resonant scatters. If no maximum is provided, then constrain to **exactly** that many scatters.
+  + `filter( *args )`: Apply a standard SQLalchemy filter to the data. 
 
 4. After filters have been applied, run the **TransferFunction** with `tf.run()`. Optional arguments and their default values are:
   * `scaling_factor=1.0`: The number of spectral cycles run for the input. This should be done by Python really.
@@ -82,6 +82,16 @@ Bindata is based around the library ``tfpy.py``.
     - `radius:[Min, Max]`: Radii for the disk
 
 # EXAMPLES OF USE
+
+```
+import tfpy
+tf_mid = tfpy.TransferFunction(db100, 'qso100', continuum=1e45, wave_bins=50, delay_bins=50).line(481, 1500).spectrum(2).run(scaling_factor=20)
+tf_min = tfpy.TransferFunction(db090, 'qso090', continuum=0.9e45, template=tf_mid).run(scaling_factor=20)
+tf_max = tfpy.TransferFunction(db110, 'qso110', continuum=1.1e45, template=tf_mid).run(scaling_factor=20)
+tf_mid.response_function_by_tf(tf_min, tf_max)
+tf_mid.plot(response_map=True, velocity=True)
+```
+
 TO CHANGE TO PYTHON
 ```
 bindata -l 381 -lw 1550 -vel -v 1400 1600 -p 0 30 file_in -obs 3 -o file_out
