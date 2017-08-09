@@ -1,8 +1,8 @@
 # DESCRIPTION
-Bindata is a utility designed to manipulate the .delay_dump files output by PYTHON in reverberation mode, convert them into sql databases, and process and output the results. 
+Bindata is the project name for a library **tfpy%% designed to manipulate the .delay_dump files output by PYTHON in reverberation mode, convert them into sql databases, and process them to produce transfer functions then output the results. 
 
 # INPUTS
-Bindata takes `.delay_dump` files
+**tfypy** takes `.delay_dump` files
 These files record every photon that contributes to each spectrum in the run, along with some data on its properties:
   1. Frequency (Hz)
   2. Wavelength (A)
@@ -83,31 +83,44 @@ Bindata is based around the library ``tfpy.py``.
 
 # EXAMPLES OF USE
 
+### Basic Emissivity Mapping
 ```
 import tfpy
+db = open_database("qso_c4_100")
+tf = tfpy.TransferFunction(db, 'qso_c4', wave_bins=50, delay_bins=50).wavelength(1250, 1850).run()
+print(tf.delay())
+```
+Tries to open a database file `qso_c4_100.db`, if it doesn't exist produces it from `qso_c4_100.delay_dump`. Generates a transfer function from this database, binning all photons in the wavelength range 1250-1850 angstroms in 50 wavelength and 50 delay bins. Then prints the centroid delay for this emissivity function.
+
+### Basic Response Mapping
+```
+import tfpy
+db100 = open_database("qso_c4_100")
+db090 = open_database("qso_c4_090")
+db110 = open_database("qso_c4_110")
+
 tf_mid = tfpy.TransferFunction(db100, 'qso100', continuum=1e45, wave_bins=50, delay_bins=50).line(481, 1500).spectrum(2).run(scaling_factor=20)
 tf_min = tfpy.TransferFunction(db090, 'qso090', continuum=0.9e45, template=tf_mid).run(scaling_factor=20)
 tf_max = tfpy.TransferFunction(db110, 'qso110', continuum=1.1e45, template=tf_mid).run(scaling_factor=20)
+
 tf_mid.response_function_by_tf(tf_min, tf_max)
-tf_mid.plot(response_map=True, velocity=True)
+tf_mid.plot(velocity=True)
+tf_mid.plot(velocity=True, response_map=True, name='resp')
 ```
+Opens three database files- one each for baseline, high and low continuum states. Declares one transfer function on using the C-IV photons arriving at observer 2, from a run with 20 spectral cycles. Templates two more off of it, that use different input files and have different continuua but have identical bins, spectra and lines.
 
-TO CHANGE TO PYTHON
-```
-bindata -l 381 -lw 1550 -vel -v 1400 1600 -p 0 30 file_in -obs 3 -o file_out
-```
-Produces a transfer function in velocity-delay space for photons in spectrum 3 from file_in.delay_dump in the C-IV line, from 0-30 days, and writes it to file_out.eps. Will also produce an estimate of the virial mass from this line. 
+Once all 3 have been created and run, a response function is added to the baseline continuum TF (`tf_mid`) by using the other two emissivity functions. The baseline emissivity function is plotted to "qso100.eps" and the responsivity function is plotted to "qso100_resp.eps", both with velocity as their x-axis.
 
+### Advanced Emissivity Mapping
 ```
-bindata -v 6000 7000 -rwp 1.5 -rwb 50 -r 1e14 1e16 -bl -s 1 1 -sc 0 0 -i file_in -r 1e14 1e16
-```
-Produce a transfer function in wavelength-delay space for all photons in spectrum 0 that have resonantly scattered once in the range 6000-7000 A, These photons are reweighted as if emitted from a disk with radius 1e14-1e16cm with emission proportional to r^(3/2), via 50 logarithmic bins. The transfer function delay range will cover 0 to (3.25*1e16*C)/(seconds per day)
+import tfpy
+db = open_database("qso_100")
 
-```
-bindata -v 4200 4800 -xo -d 20 200 -obs 0 3 -p 0 5 -i file_in
-```
-Produce a centroid plot binned in 20 wavelength bins from 4200-4800 A, from 0-5 days, for observers 0,1,2 and 3. These will be output to files file_in.[0-3].eps.
+tf_c4 = tfpy.TransferFunction(db, 'qso_c4', continuum=1e45, wave_bins=50, delay_bins=50).line(481, 1500).spectrum(2).delay_dynamic_range(4).run(scaling_factor=20)
+tf_ha = tfpy.TransferFunction(db, 'qso_ha', template=tf_c4, template_different_line=True).line(28, 6562).run(scaling_factor=20)
 
-# TO DO
-* Convert -v to accept velocities in velocity mode?
-* Finish python rewrite
+print(tf_c4.FWHM(), tf_ha.FWHM())
+```
+Opens a file, and creates two transfer functions- one each for C-IV and Hα. The delay range for the C-IV TF is set to encompass 99.99% of all photon weight in the file. The Hα TF is templated off the C-IV one, and will have the same delay and velocity bins.
+
+Prints the FWHM of both the C-IV and Hα lines.
