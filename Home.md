@@ -17,6 +17,7 @@ These files record every photon that contributes to each spectrum in the run, al
   11. Spectrum 
   12. Photon origin
   13. Last scattering line (-1 is continuum)
+
 Bindata processes these files into SQL databases, and from there they can be queried by it at a much faster speed. When I have time, I'll make it output straight to SQL. This is a bit nontrivial as the only SQL version that doesn't require a server set up and usernames (SQLite) doesn't handle parallel writes to the same DB. I think I'd solve this by just writing to separate DB per thread, which is simple, but that still needs doing. 
 
 # USAGE
