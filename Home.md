@@ -2,7 +2,7 @@
 Bindata is the project name for a library **tfpy** designed to manipulate the .delay_dump files output by PYTHON in reverberation mode, convert them into sql databases, and process them to produce transfer functions then output the results. 
 
 # INPUTS
-**tfypy** takes `.delay_dump` files.
+**tfpy** takes `.delay_dump` files.
 These files record every photon that contributes to each spectrum in the run, along with some data on its properties:
   1. Frequency (Hz)
   2. Wavelength (A)
